@@ -1,14 +1,13 @@
 FROM flink:1.17.1-scala_2.12-java11
 
-# Install Python3.9 and pip
+# Install Python3 and pip
 RUN apt-get update -y && \
-    apt-get install -y python3.9 python3-pip python3.9-dev wget && rm -rf /var/lib/apt/lists/*
-RUN ln -sf /usr/bin/python3.9 /usr/bin/python
-RUN ln -sf /usr/bin/python3.9 /usr/bin/python3
+    apt-get install -y python3 python3-pip python3-dev wget && rm -rf /var/lib/apt/lists/*
+RUN ln -sf /usr/bin/python3 /usr/bin/python
 
 # Install PyFlink
 COPY requirements.txt /opt/flink/requirements.txt
-RUN pip3 install --no-cache-dir -r /opt/flink/requirements.txt
+RUN pip3 install --default-timeout=1000 --no-cache-dir -r /opt/flink/requirements.txt
 
 # Copy job script
 COPY feature_pipeline.py /opt/flink/usrlib/feature_pipeline.py

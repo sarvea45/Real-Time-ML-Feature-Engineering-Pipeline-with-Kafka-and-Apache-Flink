@@ -24,7 +24,7 @@ def wait_for_kafka():
             producer = KafkaProducer(
                 bootstrap_servers=[KAFKA_BROKER],
                 value_serializer=lambda x: json.dumps(x).encode('utf-8'),
-                key_serializer=lambda x: x.encode('utf-8')
+                key_serializer=lambda x: x.encode('utf-8') if x is not None else None
             )
             print("Successfully connected to Kafka.")
             return producer

@@ -109,7 +109,7 @@ services:
     command: >
       bash -c "
       echo 'Submitting Flink Job...' &&
-      flink run -py /opt/flink/usrlib/feature_pipeline.py -d &&
+      flink run -m flink-jobmanager:8081 -py /opt/flink/usrlib/feature_pipeline.py -d &&
       echo 'Job submitted.' &&
       touch /tmp/job-submitted &&
       tail -f /dev/null
@@ -138,7 +138,7 @@ services:
     build: ./dashboard
     container_name: dashboard
     ports:
-      - "8000:8000"
+      - "8050:8000"
     depends_on:
       kafka-init:
         condition: service_healthy

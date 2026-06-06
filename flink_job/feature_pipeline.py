@@ -38,13 +38,15 @@ def main():
       category STRING,
       creator_id STRING,
       publish_timestamp STRING,
+      ts AS TO_TIMESTAMP(REPLACE(REPLACE(publish_timestamp, 'T', ' '), 'Z', ''), 'yyyy-MM-dd HH:mm:ss'),
+      WATERMARK FOR ts AS ts - INTERVAL '0' SECOND,
       PRIMARY KEY (content_id) NOT ENFORCED
     ) WITH (
-      'connector' = 'kafka',
+      'connector' = 'upsert-kafka',
       'topic' = 'content-metadata',
       'properties.bootstrap.servers' = 'kafka:9092',
-      'format' = 'json',
-      'scan.startup.mode' = 'earliest-offset'
+      'key.format' = 'raw',
+      'value.format' = 'json'
     )
     """)
 
