@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Feature Pipeline Dashboard</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #121212; color: #e0e0e0; margin: 0; padding: 20px; }
+        h1 { color: #bb86fc; }
+        .card { background: #1e1e1e; padding: 20px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+        input { padding: 10px; font-size: 16px; border: 1px solid #333; border-radius: 4px; background: #2d2d2d; color: #fff; }
+        button { padding: 10px 20px; font-size: 16px; background: #bb86fc; color: #000; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { text-align: left; padding: 12px; border-bottom: 1px solid #333; }
+        th { background: #2d2d2d; color: #bb86fc; }
+        .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; }
+        .metric-box { background: #2d2d2d; padding: 15px; border-radius: 6px; text-align: center; }
+        .metric-value { font-size: 24px; font-weight: bold; color: #03dac6; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <h1>Real-Time Feature Store Dashboard</h1>
+    
+    <div class="card">
+        <h2>Pipeline Metrics</h2>
+        <div class="metrics-grid">
+            <div class="metric-box">
+                <div>Late Events Dropped</div>
+                <div class="metric-value" id="val-late">0</div>
+            </div>
+            <div class="metric-box">
+                <div>Current Watermark Lag (sec)</div>
+                <div class="metric-value" id="val-lag">N/A</div>
+            </div>
+            <div class="metric-box">
+                <div>Click Rate Freshness (sec)</div>
+                <div class="metric-value" id="val-fresh-click">N/A</div>
+            </div>
+            <div class="metric-box">
+                <div>Engagement Rate Freshness (sec)</div>
+                <div class="metric-value" id="val-fresh-eng">N/A</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Entity Viewer</h2>
+        <input type="text" id="entityId" placeholder="Enter entity_id (e.g. user_binge_1)">
+        <button onclick="subscribeEntity()">View Features</button>
+        
+        <table id="featureTable">
+            <thead>
+                <tr>
+                    <th>Feature Name</th>
+                    <th>Feature Value</th>
+                    <th>Computed At (UTC)</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- Populated by JS -->
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        const ws = new WebSocket(`ws://${window.location.host}/ws`);
+        let currentEntity = '';
+        let allFeatures = {}; 
+        let latestComputedAt = { 'click_rate': null, 'engagement_rate': null };
+
+        function subscribeEntity() {
+            currentEntity = document.getElementById('entityId').value.trim();
+            renderTable();
+        }
+
+        ws.onmessage = function(event) {
+            const msg = JSON.parse(event.data);
+            
+            if (msg.type === 'flink_metrics') {
+                document.getElementById('val-late').innerText = msg.numLateRecordsDropped;
+                if (msg.currentWatermark > 0) {
+                    const lag = (Date.now() - msg.currentWatermark) / 1000;
+                    document.getElementById('val-lag').innerText = Math.max(0, lag).toFixed(1);
+                }
+            }
+            else if (msg.type === 'feature_update') {
+                const data = msg.data;
+                
+                if (data.feature_name === 'click_rate' || data.feature_name === 'engagement_rate') {
+                    latestComputedAt[data.feature_name] = new Date(data.computed_at).getTime();
+                }
+
+                if (!allFeatures[data.entity_id]) allFeatures[data.entity_id] = {};
+                allFeatures[data.entity_id][data.feature_name] = data;
+
+                if (data.entity_id === currentEntity) {
+                    renderTable();
+                }
+            }
+        };
+
+        function renderTable() {
+            const tbody = document.querySelector('#featureTable tbody');
+            tbody.innerHTML = '';
+            const entityFeatures = allFeatures[currentEntity] || {};
+            for (const [fname, fdata] of Object.entries(entityFeatures)) {
+                let displayVal = fdata.feature_value;
+                if (typeof displayVal === 'number' && !Number.isInteger(displayVal)) {
+                    displayVal = displayVal.toFixed(4);
+                }
+                const row = `<tr>
+                    <td>${fdata.feature_name}</td>
+                    <td>${displayVal}</td>
+                    <td>${fdata.computed_at}</td>
+                </tr>`;
+                tbody.innerHTML += row;
+            }
+        }
+
+        setInterval(() => {
+            const now = Date.now();
+            if (latestComputedAt['click_rate']) {
+                document.getElementById('val-fresh-click').innerText = ((now - latestComputedAt['click_rate']) / 1000).toFixed(1);
+            }
+            if (latestComputedAt['engagement_rate']) {
+                document.getElementById('val-fresh-eng').innerText = ((now - latestComputedAt['engagement_rate']) / 1000).toFixed(1);
+            }
+        }, 1000);
+    </script>
+</body>
+</html>
